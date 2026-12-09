@@ -1,0 +1,22 @@
+﻿@model DoAnWeb.Models.NoSql.RecommendationPanel
+@if (Model.Products.Count == 0)
+{
+    <p class="text-gray-500 py-4">Chưa có sản phẩm phù hợp để gợi ý.</p>
+}
+else
+{
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        @foreach (var product in Model.Products)
+        {
+            <a href="@Url.Action("ChiTietSP", "SanPham", new { id = product.Id })" class="block border border-gray-200 rounded-lg overflow-hidden hover:shadow-lg transition-shadow" data-recommended-product="@product.Id">
+                <div class="aspect-square bg-gray-50 overflow-hidden">
+                    <img src="@Url.Content("~/Content/Images/" + (string.IsNullOrEmpty(product.HinhAnh) ? "no-image.png" : product.HinhAnh))" alt="@product.TenSanPham" loading="lazy" class="w-full h-full object-contain" />
+                </div>
+                <div class="p-4">
+                    <h3 class="text-sm font-semibold text-gray-900 mb-3 line-clamp-2">@product.TenSanPham</h3>
+                    <span class="text-lg font-bold text-blue-600">@String.Format("{0:0,0}", product.GiaKhuyenMai.HasValue && product.GiaKhuyenMai > 0 && product.GiaKhuyenMai < product.Gia ? product.GiaKhuyenMai : product.Gia ?? 0)đ</span>
+                </div>
+            </a>
+        }
+    </div>
+}

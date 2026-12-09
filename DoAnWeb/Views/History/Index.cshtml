@@ -1,0 +1,98 @@
+﻿@model DoAnWeb.Models.NoSql.HistoryViewModel
+@using DoAnWeb.Models.NoSql
+@{
+    ViewBag.Title = "Lịch sử hoạt động";
+    Layout = Model.IsAdmin ? "~/Views/Shared/_LayoutAdmin.cshtml" : "~/Views/Shared/_Layout.cshtml";
+}
+<div class="history-panel">
+    <h1>Lịch sử hoạt động</h1>
+    <p>Xem lịch sử sản phẩm, tìm kiếm và các thao tác của bạn. Thời gian hiển thị theo giờ Việt Nam.</p>
+    @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+    {
+        <div class="history-error" role="alert">@Model.ErrorMessage</div>
+    }
+    <form method="get" action="@Url.Action("Index", "History")" class="history-filters">
+        <label>Loại lịch sử
+            @Html.DropDownList("Kind", new SelectList(new[] { new { Value = "actions", Text = "Tất cả thao tác" }, new { Value = "views", Text = "Xem sản phẩm" }, new { Value = "searches", Text = "Tìm kiếm" } }, "Value", "Text", Model.Request.Kind))
+        </label>
+        <label>Chọn nhanh theo tháng <input type="month" id="historyMonth" /></label>
+        <label>Từ ngày <input type="date" name="From" id="historyFrom" value="@Model.Request.From" required /></label>
+        <label>Đến ngày <input type="date" name="To" id="historyTo" value="@Model.Request.To" required /></label>
+        <label>Thao tác
+            @Html.DropDownList("ActionType", new SelectList(HistoryActions.Labels.Select(pair => new { Value = pair.Key, Text = pair.Value }), "Value", "Text", Model.Request.ActionType), "Tất cả", new { id = "historyAction" })
+        </label>
+        <label>Số dòng
+            @Html.DropDownList("PageSize", new SelectList(new[] { 20, 50, 100 }, Model.Request.PageSize))
+        </label>
+        @if (Model.IsAdmin)
+        {
+            <label>Mã người dùng <input name="ActorId" maxlength="80" value="@Model.Request.ActorId" placeholder="customer:123 hoặc guest:..." /></label>
+        }
+        <button type="submit">Xem lịch sử</button>
+    </form>
+    <div class="history-table-wrap">
+        <table class="history-table">
+            <thead><tr><th>Thời gian</th>@if (Model.IsAdmin) { <th>Người dùng</th> }<th>Thao tác</th><th>Nội dung</th><th>Số lượng / kết quả</th></tr></thead>
+            <tbody>
+                @foreach (var item in Model.Page.Items)
+                {
+                    <tr>
+                        <td>@TimeZoneInfo.ConvertTime(item.OccurredAt, Model.TimeZone).ToString("dd/MM/yyyy HH:mm:ss")</td>
+                        @if (Model.IsAdmin) { <td>@item.ActorId</td> }
+                        <td>@HistoryActions.Label(item.ActionType)</td>
+                        <td>
+                            @if (item.ProductId.HasValue)
+                            {
+                                <a href="@Url.Action("ChiTietSP", "SanPham", new { id = item.ProductId.Value })">@(string.IsNullOrEmpty(item.ProductName) ? "Sản phẩm #" + item.ProductId : item.ProductName)</a>
+                            }
+                            @if (!string.IsNullOrEmpty(item.SearchTerm)) { <span class="history-term">@item.SearchTerm</span> }
+                            @if (!string.IsNullOrEmpty(item.ResourceId)) { <span>Mã tham chiếu: @item.ResourceId</span> }
+                        </td>
+                        <td>@(item.Quantity.HasValue ? item.Quantity.Value.ToString() : item.ResultCount.HasValue ? item.ResultCount.Value + " kết quả" : "—")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (Model.Page.Items.Count == 0 && string.IsNullOrEmpty(Model.ErrorMessage))
+        {
+            <p class="history-empty">Chưa có lịch sử phù hợp với bộ lọc.</p>
+        }
+    </div>
+    @if (!string.IsNullOrEmpty(Model.Page.NextCursor))
+    {
+        <a class="history-next" href="@Url.Action("Index", "History", new { Model.Request.Kind, Model.Request.ActorId, Model.Request.From, Model.Request.To, Model.Request.ActionType, Model.Request.PageSize, Cursor = Model.Page.NextCursor })">Xem tiếp</a>
+    }
+</div>
+<style>
+    .history-panel { max-width: 1200px; margin: 2rem auto; padding: 1.5rem; background: white; border: 1px solid #e5e7eb; border-radius: 12px; color: #374151; }
+    .history-panel h1 { font-size: 1.7rem; font-weight: 700; margin: 0 0 .75rem; }
+    .history-panel > p { margin-bottom: 1rem; }
+    .history-filters { display: flex; flex-wrap: wrap; gap: .8rem; align-items: flex-end; margin: 1rem 0; }
+    .history-filters label { display: flex; flex-direction: column; gap: .35rem; font-size: .9rem; }
+    .history-filters input, .history-filters select { border: 1px solid #d1d5db; border-radius: 6px; padding: .55rem; background: white; color: #374151; max-width: 100%; }
+    .history-filters button, .history-next { padding: .6rem .9rem; border-radius: 6px; color: white; background: #2563eb; border: 0; text-decoration: none; display: inline-block; }
+    .history-table-wrap { overflow-x: auto; }
+    .history-table { width: 100%; border-collapse: collapse; margin: 1rem 0; text-align: left; font-size: .9rem; }
+    .history-table th, .history-table td { border-bottom: 1px solid #e5e7eb; padding: .8rem; vertical-align: top; }
+    .history-table th { background: #f3f4f6; white-space: nowrap; }
+    .history-table td:first-child { white-space: nowrap; }
+    .history-table a { color: #2563eb; }
+    .history-term { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .history-error { padding: 1rem; background: #fef2f2; color: #b91c1c; border-radius: 6px; }
+    .history-empty { padding: 1rem; color: #6b7280; }
+</style>
+<script>
+    (function () {
+        var month = document.getElementById('historyMonth');
+        month.addEventListener('change', function () {
+            if (!/^\d{4}-\d{2}$/.test(month.value)) return;
+            var parts = month.value.split('-');
+            var last = new Date(Number(parts[0]), Number(parts[1]), 0).getDate();
+            document.getElementById('historyFrom').value = month.value + '-01';
+            document.getElementById('historyTo').value = month.value + '-' + last;
+        });
+        var kind = document.getElementById('Kind'), action = document.getElementById('historyAction');
+        function update() { action.disabled = kind.value !== 'actions'; if (action.disabled) action.value = ''; }
+        kind.addEventListener('change', update); update();
+    })();
+</script>

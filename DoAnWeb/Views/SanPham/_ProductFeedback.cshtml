@@ -1,0 +1,123 @@
+﻿@model DoAnWeb.Models.NoSql.ProductFeedbackPanelViewModel
+@using DoAnWeb.Models.NoSql
+
+@helper Items(FeedbackPage<FeedbackItemViewModel> page)
+{
+    foreach (var item in page.Items)
+    {
+        <article class="feedback-item" data-item="@Json.Encode(item)">
+            <strong>@item.AuthorName</strong>
+            @if (item.Rating.HasValue)
+            {
+                <span class="feedback-rating">@item.Rating.Value / 5 sao</span>
+            }
+            <small>@item.CreatedAt</small>
+            @if (Model.ManageAll)
+            {
+                <a href="@Url.Action("ChiTietSP", "SanPham", new { id = item.ProductId })">Sản phẩm #@item.ProductId</a>
+                <span>@(item.IsVisible ? "Đang hiển thị" : "Đã ẩn")</span>
+            }
+            <p class="feedback-content">@item.Content</p>
+            @if (item.CanManage)
+            {
+                <button type="button" class="feedback-edit">Sửa</button>
+                <button type="button" class="feedback-delete">Xóa</button>
+            }
+        </article>
+    }
+    if (page.Total == 0 && string.IsNullOrEmpty(Model.ErrorMessage))
+    {
+        <p class="text-gray-500">Chưa có phản hồi phù hợp.</p>
+    }
+}
+
+<div id="productFeedback" data-product-id="@Model.ProductId" data-admin="@Model.ManageAll.ToString().ToLowerInvariant()"
+     data-url-template="@Url.Action("ACTION", "ProductFeedback")">
+    @Html.AntiForgeryToken()
+    <div class="feedback-message" role="status" aria-live="polite">@Model.ErrorMessage</div>
+    @if (Model.ManageAll)
+    {
+        <label>Mã sản phẩm (để trống xem tất cả)
+            <input id="feedbackProductId" type="number" min="1" placeholder="Mã sản phẩm SQL" />
+        </label>
+        <button type="button" id="feedbackImport">Chuyển đánh giá cũ từ SQL</button>
+    }
+    <div class="feedback-statistics">
+        <span>Đánh giá: <b data-feedback-stat="ReviewCount">@Model.Statistics.ReviewCount</b></span>
+        <span>Điểm trung bình: <b data-feedback-stat="AverageRating">@Model.Statistics.AverageRating</b>/5</span>
+        <span>Bình luận: <b data-feedback-stat="CommentCount">@Model.Statistics.CommentCount</b></span>
+        <div class="feedback-stars-count">
+            @for (var star = 5; star >= 1; star--)
+            {
+                <span>@star sao: <b data-feedback-star="@star">@Model.Statistics.RatingCounts[star.ToString()]</b></span>
+            }
+        </div>
+    </div>
+    <section class="feedback-section" data-kind="Review" data-page="1" data-total-pages="@Model.Reviews.TotalPages">
+        <h3>Đánh giá sản phẩm</h3>
+        <form class="feedback-filter">
+            <input type="search" name="Search" maxlength="200" placeholder="Tìm nội dung đánh giá" aria-label="Tìm đánh giá" />
+            <select name="Rating" aria-label="Lọc số sao">
+                <option value="">Tất cả số sao</option>
+                @for (var star = 5; star >= 1; star--) { <option value="@star">@star sao</option> }
+            </select>
+            <select name="Sort" aria-label="Sắp xếp đánh giá">
+                <option value="newest">Mới nhất</option><option value="oldest">Cũ nhất</option>
+                <option value="rating_desc">Sao cao nhất</option><option value="rating_asc">Sao thấp nhất</option>
+            </select>
+            @if (Model.ManageAll) { <label><input type="checkbox" name="IncludeHidden" value="true" checked /> Cả đánh giá đã ẩn</label> }
+            <button type="submit">Lọc</button>
+        </form>
+        <div class="feedback-list">@Items(Model.Reviews)</div>
+        <div class="feedback-pagination">
+            <button type="button" class="feedback-prev" disabled>Trước</button>
+            <span class="feedback-page-label">Trang 1 / @Math.Max(1L, Model.Reviews.TotalPages) (@Model.Reviews.Total kết quả)</span>
+            <button type="button" class="feedback-next" @(Model.Reviews.TotalPages <= 1 ? "disabled" : "")>Sau</button>
+        </div>
+    </section>
+    <section class="feedback-section" data-kind="Comment" data-page="1" data-total-pages="@Model.Comments.TotalPages">
+        <h3>Bình luận sản phẩm</h3>
+        @if (!Model.ManageAll)
+        {
+            var currentUser = Session["User"] as DoAnWeb.Models.UserSessionViewModel;
+            <form id="feedbackCommentForm">
+                <label>Họ tên <input name="authorName" maxlength="100" required value="@(currentUser?.HoTen)" /></label>
+                <label>Email (không bắt buộc) <input name="email" type="email" maxlength="254" value="@(currentUser?.Email)" /></label>
+                <label>Nội dung <textarea name="content" maxlength="5000" rows="3" required></textarea></label>
+                <button type="submit">Gửi bình luận</button>
+            </form>
+        }
+        <form class="feedback-filter">
+            <input type="search" name="Search" maxlength="200" placeholder="Tìm nội dung bình luận" aria-label="Tìm bình luận" />
+            <select name="Sort" aria-label="Sắp xếp bình luận"><option value="newest">Mới nhất</option><option value="oldest">Cũ nhất</option></select>
+            @if (Model.ManageAll) { <label><input type="checkbox" name="IncludeHidden" value="true" checked /> Cả bình luận đã ẩn</label> }
+            <button type="submit">Lọc</button>
+        </form>
+        <div class="feedback-list">@Items(Model.Comments)</div>
+        <div class="feedback-pagination">
+            <button type="button" class="feedback-prev" disabled>Trước</button>
+            <span class="feedback-page-label">Trang 1 / @Math.Max(1L, Model.Comments.TotalPages) (@Model.Comments.Total kết quả)</span>
+            <button type="button" class="feedback-next" @(Model.Comments.TotalPages <= 1 ? "disabled" : "")>Sau</button>
+        </div>
+    </section>
+</div>
+<style>
+    #productFeedback { margin-top: 1.5rem; color: #374151; }
+    #productFeedback h3 { font-size: 1.2rem; font-weight: 700; margin: 1rem 0; }
+    #productFeedback input:not([type=hidden]):not([type=checkbox]), #productFeedback select, #productFeedback textarea { border: 1px solid #d1d5db; border-radius: 6px; padding: .5rem .75rem; max-width: 100%; background: white; }
+    #productFeedback button { border-radius: 6px; background: #2563eb; color: white; padding: .45rem .85rem; cursor: pointer; margin: .2rem; }
+    #productFeedback button:disabled { opacity: .45; cursor: default; }
+    #productFeedback .feedback-delete { background: #b91c1c; }
+    #productFeedback .feedback-message { color: #b91c1c; white-space: pre-wrap; }
+    #productFeedback .feedback-message.feedback-success { color: #166534; }
+    #productFeedback .feedback-message:empty { display: none; }
+    #productFeedback .feedback-statistics, #productFeedback .feedback-filter, #productFeedback .feedback-pagination { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; margin: 1rem 0; }
+    #productFeedback .feedback-stars-count { flex-basis: 100%; display: flex; gap: 1rem; flex-wrap: wrap; }
+    #productFeedback .feedback-item { border-bottom: 1px solid #e5e7eb; padding: 1rem 0; }
+    #productFeedback .feedback-item small, #productFeedback .feedback-item a, #productFeedback .feedback-rating { margin-left: .75rem; }
+    #productFeedback .feedback-rating { color: #a16207; }
+    #productFeedback .feedback-content { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: .5rem; }
+    #productFeedback #feedbackCommentForm label { display: block; margin: .75rem 0; }
+    #productFeedback #feedbackCommentForm textarea { display: block; width: 100%; }
+</style>
+<script src="@Url.Content("~/Scripts/product-feedback.js")"></script>

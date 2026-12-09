@@ -1,0 +1,69 @@
+ECHO "=== 03_advanced.redis - Redis nâng cao: Sorted Set leaderboard, MULTI/EXEC, WATCH, Lua, Pub/Sub ==="
+ECHO "--- R-A01 Leaderboard sản phẩm bán chạy tháng 11/2026 (Sorted Set: member = productId, score = số lượng bán) ---"
+DEL DoAnWeb:demo:bestseller:202611 DoAnWeb:demo:bestseller:202610 DoAnWeb:demo:bestseller:q4
+ZADD DoAnWeb:demo:bestseller:202610 12 20 17 21 30 22 9 23 10 24 1 25 4 26 9 27 14 28 8 29 15 30 26 31 36 32 13 33 3 34 1 35 31 36 8 37 6 38 2 39 4 40 13 41 8 42 1 43 7 44 14 45 3 46 10 47 26 48 7 49 29 50 5 51 15 52 11 53 24 54 9 55 3 56 11 57 5 58 12 59 7 60 4 61 8 62 13 63 15 64 4 65 32 66 36 67
+ZADD DoAnWeb:demo:bestseller:202611 10 20 43 21 34 22 15 23 13 24 8 25 8 26 10 27 14 28 10 29 5 30 23 31 41 32 9 33 8 34 11 35 34 36 13 37 3 38 2 39 8 40 6 41 5 42 2 43 9 44 13 45 12 46 11 47 16 48 10 49 28 50 8 51 12 52 12 53 35 54 12 55 3 56 10 57 1 58 15 59 10 60 3 61 1 62 1 63 5 64 4 65 37 66 17 67
+ECHO "Mỗi đơn hàng mới: ZINCRBY tăng điểm sản phẩm"
+ZINCRBY DoAnWeb:demo:bestseller:202611 3 66
+ZINCRBY DoAnWeb:demo:bestseller:202611 2 21
+ZINCRBY DoAnWeb:demo:bestseller:202611 1 67
+EXPIRE DoAnWeb:demo:bestseller:202611 5184000
+ECHO "Top 5 bán chạy tháng 11 (cao -> thấp)"
+ZREVRANGE DoAnWeb:demo:bestseller:202611 0 4 WITHSCORES
+ECHO "--- R-A02 Thứ hạng và điểm của 1 sản phẩm ---"
+ZREVRANK DoAnWeb:demo:bestseller:202611 66
+ZSCORE DoAnWeb:demo:bestseller:202611 66
+ECHO "--- R-A03 Sản phẩm bán từ 20 đến 30 cái (ZRANGEBYSCORE) ---"
+ZRANGE DoAnWeb:demo:bestseller:202611 20 30 BYSCORE WITHSCORES
+ECHO "--- R-A04 Gộp leaderboard tháng 10 + 11 thành quý 4 (ZUNIONSTORE cộng điểm) ---"
+ZUNIONSTORE DoAnWeb:demo:bestseller:q4 2 DoAnWeb:demo:bestseller:202610 DoAnWeb:demo:bestseller:202611 AGGREGATE SUM
+ZREVRANGE DoAnWeb:demo:bestseller:q4 0 9 WITHSCORES
+ZCARD DoAnWeb:demo:bestseller:q4
+ECHO "--- R-A05 MULTI/EXEC: đặt hàng = trừ tồn kho + tăng bán chạy + xóa giỏ trong 1 transaction ---"
+SET DoAnWeb:demo:stock:66 200
+MULTI
+DECRBY DoAnWeb:demo:stock:66 2
+ZINCRBY DoAnWeb:demo:bestseller:202611 2 66
+HDEL DoAnWeb:demo:cart:customer:4 66
+EXEC
+GET DoAnWeb:demo:stock:66
+ECHO "--- R-A06 WATCH (khóa lạc quan): nếu tồn kho bị client khác sửa giữa WATCH và EXEC thì EXEC trả về (nil) ---"
+ECHO "Website dùng cơ chế tương tự: RedisCartRepository kiểm tra giá trị cũ trước khi ghi"
+WATCH DoAnWeb:demo:stock:66
+GET DoAnWeb:demo:stock:66
+MULTI
+DECRBY DoAnWeb:demo:stock:66 1
+EXEC
+ECHO "--- R-A07 Lua script: trừ tồn kho nguyên tử, không cho xuống âm (tránh bán quá số lượng) ---"
+EVAL "local s = tonumber(redis.call('GET', KEYS[1]) or '0') if s < tonumber(ARGV[1]) then return -1 end return redis.call('DECRBY', KEYS[1], ARGV[1])" 1 DoAnWeb:demo:stock:66 5
+ECHO "Mua 1000 cái -> -1 (không đủ hàng, không trừ)"
+EVAL "local s = tonumber(redis.call('GET', KEYS[1]) or '0') if s < tonumber(ARGV[1]) then return -1 end return redis.call('DECRBY', KEYS[1], ARGV[1])" 1 DoAnWeb:demo:stock:66 1000
+ECHO "--- R-A08 Lua script: xác thực OTP giống website (sai quá 5 lần thì xóa OTP) ---"
+HSET DoAnWeb:demo:otp:reset:binh.tran signature right-signature customerId 5 attempts 0
+EXPIRE DoAnWeb:demo:otp:reset:binh.tran 300
+ECHO "Nhập sai -> 0, attempts tăng"
+EVAL "local e = redis.call('HGET', KEYS[1], 'signature') if not e then return 0 end if e ~= ARGV[1] then if redis.call('HINCRBY', KEYS[1], 'attempts', 1) >= tonumber(ARGV[2]) then redis.call('DEL', KEYS[1]) end return 0 end local c = tonumber(redis.call('HGET', KEYS[1], 'customerId') or '0') redis.call('DEL', KEYS[1]) return c" 1 DoAnWeb:demo:otp:reset:binh.tran wrong-signature 5
+HGET DoAnWeb:demo:otp:reset:binh.tran attempts
+ECHO "Nhập đúng -> trả về customerId = 2 và OTP bị xóa (dùng 1 lần)"
+EVAL "local e = redis.call('HGET', KEYS[1], 'signature') if not e then return 0 end if e ~= ARGV[1] then if redis.call('HINCRBY', KEYS[1], 'attempts', 1) >= tonumber(ARGV[2]) then redis.call('DEL', KEYS[1]) end return 0 end local c = tonumber(redis.call('HGET', KEYS[1], 'customerId') or '0') redis.call('DEL', KEYS[1]) return c" 1 DoAnWeb:demo:otp:reset:binh.tran right-signature 5
+EXISTS DoAnWeb:demo:otp:reset:binh.tran
+ECHO "--- R-A09 Rate limit: tối đa 5 yêu cầu OTP / giờ / email (INCR + EXPIRE trong Lua) ---"
+DEL DoAnWeb:demo:otp:hour:an.nguyen
+EVAL "local n = redis.call('INCR', KEYS[1]) if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[2]) end if n > tonumber(ARGV[1]) then return 0 end return 1" 1 DoAnWeb:demo:otp:hour:an.nguyen 5 3600
+EVAL "local n = redis.call('INCR', KEYS[1]) if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[2]) end if n > tonumber(ARGV[1]) then return 0 end return 1" 1 DoAnWeb:demo:otp:hour:an.nguyen 5 3600
+EVAL "local n = redis.call('INCR', KEYS[1]) if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[2]) end if n > tonumber(ARGV[1]) then return 0 end return 1" 1 DoAnWeb:demo:otp:hour:an.nguyen 5 3600
+EVAL "local n = redis.call('INCR', KEYS[1]) if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[2]) end if n > tonumber(ARGV[1]) then return 0 end return 1" 1 DoAnWeb:demo:otp:hour:an.nguyen 5 3600
+EVAL "local n = redis.call('INCR', KEYS[1]) if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[2]) end if n > tonumber(ARGV[1]) then return 0 end return 1" 1 DoAnWeb:demo:otp:hour:an.nguyen 5 3600
+EVAL "local n = redis.call('INCR', KEYS[1]) if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[2]) end if n > tonumber(ARGV[1]) then return 0 end return 1" 1 DoAnWeb:demo:otp:hour:an.nguyen 5 3600
+TTL DoAnWeb:demo:otp:hour:an.nguyen
+ECHO "--- R-A10 Pub/Sub: thông báo khi đơn hàng đổi trạng thái ---"
+ECHO "Mở cửa sổ redis-cli khác và chạy: SUBSCRIBE DoAnWeb:demo:order-status  rồi chạy lệnh dưới (trả về số subscriber đã nhận)"
+PUBLISH DoAnWeb:demo:order-status "{\"orderId\":1001,\"customerId\":1,\"status\":\"Dang giao\"}"
+ECHO "--- R-A11 Bộ nhớ và kiểu mã hóa nội bộ ---"
+MEMORY USAGE DoAnWeb:demo:bestseller:q4
+OBJECT ENCODING DoAnWeb:demo:bestseller:q4
+OBJECT ENCODING DoAnWeb:demo:cart:customer:4
+ECHO "--- R-A12 Cấu hình bền vững (AOF + RDB) và chính sách bộ nhớ ---"
+CONFIG GET appendonly
+CONFIG GET maxmemory-policy
+CONFIG GET save

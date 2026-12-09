@@ -1,0 +1,26 @@
+# Run these commands INSIDE redis-cli (not MongoDB Compass).
+PING
+
+# Discover this application's keys without blocking the server with KEYS *.
+SCAN 0 MATCH DoAnWeb:cart:* COUNT 100
+SCAN 0 MATCH DoAnWeb:product:* COUNT 100
+SCAN 0 MATCH DoAnWeb:otp:reset:* COUNT 100
+
+# Replace 123 with the SQL customer ID used to log in to the website.
+GET DoAnWeb:cart:customer:123
+TTL DoAnWeb:cart:customer:123
+
+# Repeat the detail-page request to see the same product cache key reused.
+GET DoAnWeb:products:generation
+# Copy a complete product key returned by SCAN, then:
+# GET <product-key>
+# TTL <product-key>
+
+# Request an OTP on /Account/ForgotPassword using your registered email.
+# Copy the OTP key from SCAN (without :cooldown or :hour), then:
+# TYPE <otp-key>
+# TTL <otp-key>
+# HGET <otp-key> attempts
+# TTL starts near 300 seconds. Redis contains an HMAC signature, not the OTP.
+# Receive the OTP in email and enter it on /Account/ResetPassword.
+# EXISTS <otp-key> should become 0 after a successful reset.

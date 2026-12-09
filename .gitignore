@@ -1,0 +1,16 @@
+# Visual Studio / .NET
+.vs/
+[Bb]in/
+[Oo]bj/
+*.user
+*.suo
+packages/
+!packages/repositories.config
+*.bak
+# Du lieu chay thu cua ung dung
+**/App_Data/CassandraOutbox/
+**/App_Data/Neo4jOutbox/
+**/Database/NoSql/*/backup/
+# File lon / tam
+Video/
+KetQua/

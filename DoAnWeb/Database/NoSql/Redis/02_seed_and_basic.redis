@@ -1,0 +1,71 @@
+ECHO "=== 02_seed_and_basic.redis - Redis: nhóm key, TTL, CRUD cơ bản ==="
+ECHO "Key demo dùng tiền tố DoAnWeb:demo: để không đụng dữ liệu thật (DoAnWeb:cart:*, DoAnWeb:product:*, DoAnWeb:otp:*)"
+PING
+ECHO "--- R-B01 Nhóm 1: CACHE sản phẩm (String JSON, TTL 300 giây, cache-aside) ---"
+SET DoAnWeb:demo:product:20 '{"Id": 20, "TenSanPham": "iPhone 17", "Gia": 21990000, "DanhMucId": 1}' EX 300
+SET DoAnWeb:demo:product:21 '{"Id": 21, "TenSanPham": "iPhone 17 Pro", "Gia": 28990000, "DanhMucId": 1}' EX 300
+SET DoAnWeb:demo:product:36 '{"Id": 36, "TenSanPham": "Asus ROG Zephyrus G16", "Gia": 43990000, "DanhMucId": 2}' EX 300
+SET DoAnWeb:demo:product:50 '{"Id": 50, "TenSanPham": "MacBook Air M4", "Gia": 32990000, "DanhMucId": 2}' EX 300
+GET DoAnWeb:demo:product:20
+TTL DoAnWeb:demo:product:20
+ECHO "--- R-B02 Cache miss: key không tồn tại -> trả về (nil), website sẽ đọc SQL rồi SET lại ---"
+GET DoAnWeb:demo:product:999
+EXISTS DoAnWeb:demo:product:20 DoAnWeb:demo:product:999
+ECHO "--- R-B03 Nhóm 2: GIỎ HÀNG (Hash: field = productId, value = số lượng, TTL 7 ngày = 604800s) ---"
+DEL DoAnWeb:demo:cart:customer:4
+HSET DoAnWeb:demo:cart:customer:4 21 1 66 2 67 1
+EXPIRE DoAnWeb:demo:cart:customer:4 604800
+HGETALL DoAnWeb:demo:cart:customer:4
+ECHO "--- R-B04 Cập nhật giỏ: tăng số lượng sạc Anker (66) thêm 1, xóa tai nghe Sony (67) ---"
+HINCRBY DoAnWeb:demo:cart:customer:4 66 1
+HDEL DoAnWeb:demo:cart:customer:4 67
+HGETALL DoAnWeb:demo:cart:customer:4
+HLEN DoAnWeb:demo:cart:customer:4
+TTL DoAnWeb:demo:cart:customer:4
+ECHO "--- R-B05 Nhóm 3: OTP quên mật khẩu (Hash, TTL 300s) + khóa cooldown 60s (SET NX EX) ---"
+DEL DoAnWeb:demo:otp:reset:an.nguyen DoAnWeb:demo:otp:reset:an.nguyen:cooldown
+HSET DoAnWeb:demo:otp:reset:an.nguyen signature demo-hmac-signature customerId 4 attempts 0
+EXPIRE DoAnWeb:demo:otp:reset:an.nguyen 300
+SET DoAnWeb:demo:otp:reset:an.nguyen:cooldown 1 NX EX 60
+ECHO "Gửi OTP lần 2 trong 60 giây -> SET NX trả về (nil) = bị chặn"
+SET DoAnWeb:demo:otp:reset:an.nguyen:cooldown 1 NX EX 60
+HGETALL DoAnWeb:demo:otp:reset:an.nguyen
+TTL DoAnWeb:demo:otp:reset:an.nguyen
+ECHO "--- R-B06 Bộ đếm lượt xem sản phẩm trong ngày (INCR + EXPIRE 2 ngày) ---"
+DEL DoAnWeb:demo:views:20261209:21
+INCR DoAnWeb:demo:views:20261209:21
+INCR DoAnWeb:demo:views:20261209:21
+INCR DoAnWeb:demo:views:20261209:21
+EXPIRE DoAnWeb:demo:views:20261209:21 172800
+GET DoAnWeb:demo:views:20261209:21
+ECHO "--- R-B07 Lịch sử tìm kiếm gần đây (List, chỉ giữ 5 mục mới nhất) ---"
+DEL DoAnWeb:demo:recent-search:customer:4
+LPUSH DoAnWeb:demo:recent-search:customer:4 "iphone"
+LPUSH DoAnWeb:demo:recent-search:customer:4 "tai nghe"
+LPUSH DoAnWeb:demo:recent-search:customer:4 "macbook"
+LPUSH DoAnWeb:demo:recent-search:customer:4 "sạc dự phòng"
+LPUSH DoAnWeb:demo:recent-search:customer:4 "ipad"
+LPUSH DoAnWeb:demo:recent-search:customer:4 "laptop gaming"
+LTRIM DoAnWeb:demo:recent-search:customer:4 0 4
+EXPIRE DoAnWeb:demo:recent-search:customer:4 2592000
+LRANGE DoAnWeb:demo:recent-search:customer:4 0 -1
+ECHO "--- R-B08 Sản phẩm đã xem (Set, không trùng lặp) ---"
+DEL DoAnWeb:demo:viewed:customer:4 DoAnWeb:demo:viewed:customer:5
+SADD DoAnWeb:demo:viewed:customer:4 20 21 22 66 67
+SADD DoAnWeb:demo:viewed:customer:5 21 22 36 67
+SMEMBERS DoAnWeb:demo:viewed:customer:4
+ECHO "Sản phẩm cả khách 4 và 5 cùng xem (SINTER)"
+SINTER DoAnWeb:demo:viewed:customer:4 DoAnWeb:demo:viewed:customer:5
+ECHO "--- R-B09 Đổi TTL / bỏ TTL / xem kiểu dữ liệu ---"
+EXPIRE DoAnWeb:demo:product:21 10
+TTL DoAnWeb:demo:product:21
+PERSIST DoAnWeb:demo:product:21
+TTL DoAnWeb:demo:product:21
+EXPIRE DoAnWeb:demo:product:21 300
+TYPE DoAnWeb:demo:cart:customer:4
+TYPE DoAnWeb:demo:recent-search:customer:4
+ECHO "--- R-B10 Liệt kê key demo bằng SCAN (không dùng KEYS * để tránh khóa server) ---"
+SCAN 0 MATCH DoAnWeb:demo:* COUNT 1000
+ECHO "--- R-B11 Xóa cache sản phẩm 31 (vô hiệu hóa khi admin sửa sản phẩm) ---"
+DEL DoAnWeb:demo:product:50
+EXISTS DoAnWeb:demo:product:50

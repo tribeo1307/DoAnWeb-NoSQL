@@ -1,0 +1,10 @@
+﻿@model DoAnWeb.Models.NoSql.ProductFeedbackPanelViewModel
+@{
+    ViewBag.Title = "Quản lý đánh giá và bình luận";
+    Layout = "~/Views/Shared/_LayoutAdmin.cshtml";
+}
+<div style="padding: 24px; background: white; border-radius: 8px;">
+    <h2>Quản lý đánh giá và bình luận</h2>
+    <p>Thống kê tính trên phản hồi đang hiển thị. Dữ liệu đánh giá cũ trong SQL được giữ nguyên sau khi chuyển.</p>
+    @Html.Partial("~/Views/SanPham/_ProductFeedback.cshtml", Model)
+</div>

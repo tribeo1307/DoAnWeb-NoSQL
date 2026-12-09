@@ -1,0 +1,28 @@
+{
+  "note": "Examples only. Replace productId and customerId with existing SQL IDs; create demo data through the website so IDs and ownership are validated.",
+  "product_reviews": [
+    {
+      "productId": 1,
+      "customerId": 1,
+      "authorName": "Khách hàng demo",
+      "content": "Sản phẩm hoạt động tốt, đóng gói cẩn thận.",
+      "rating": 5,
+      "createdAt": { "$date": "2026-10-17T00:00:00Z" },
+      "updatedAt": { "$date": "2026-10-17T00:00:00Z" },
+      "isVisible": true,
+      "isDeleted": false
+    }
+  ],
+  "product_comments": [
+    {
+      "productId": 1,
+      "customerId": 1,
+      "authorName": "Khách hàng demo",
+      "content": "Sản phẩm có được bảo hành không?",
+      "createdAt": { "$date": "2026-10-17T00:00:00Z" },
+      "updatedAt": { "$date": "2026-10-17T00:00:00Z" },
+      "isVisible": true,
+      "isDeleted": false
+    }
+  ]
+}
